@@ -143,6 +143,7 @@ final GlobalKey coursesPageKey = GlobalKey();
 class _CoursesPageState extends State<CoursesPage> with WidgetsBindingObserver {
   List<Course> _courses = [];
   bool _isLoading = true;
+  bool _isRefreshing = false;
   StreamSubscription? _accountChangeSubscription;
   StreamSubscription? _messageStoreSubscription;
   Timer? _refreshTimer;
@@ -165,7 +166,7 @@ class _CoursesPageState extends State<CoursesPage> with WidgetsBindingObserver {
 
   /// 使用在线课堂数据更新课程列表
   void updateWithOnLessonCourses(List<Map<String, dynamic>>? onLessonCourses) {
-    _loadCourses(onLessonCourses);
+    _loadCourses(onLessonCourses: onLessonCourses);
   }
 
   @override
@@ -203,12 +204,16 @@ class _CoursesPageState extends State<CoursesPage> with WidgetsBindingObserver {
   }
 
   void _startPeriodicRefresh() {
-    if (!_isVisible || PlatformManager().isChaoxing) return;
+    if (PlatformManager().isChaoxing) {
+      _refreshTimer?.cancel();
+      return;
+    }
+    if (!_isVisible) return;
 
     if (_refreshTimer != null && _refreshTimer!.isActive) return;
 
     _refreshTimer = Timer.periodic(const Duration(seconds: 3), (_) async {
-      if (!mounted || !AccountManager.hasActiveSession()) return;
+      if (!mounted || !AccountManager.hasActiveSession() || _isRefreshing) return;
 
       try {
         final onLessonCourses = await RCCourseApi.getOnLesson();
@@ -218,7 +223,7 @@ class _CoursesPageState extends State<CoursesPage> with WidgetsBindingObserver {
             _diffNewCourseIds(_lastOnLessonCourses, onLessonCourses) : <String>[];
             _lastOnLessonCourses = onLessonCourses;
             _hasInitialOnLessonData = true;
-            await _loadCourses(onLessonCourses);
+            await _loadCourses(onLessonCourses: onLessonCourses, showLoading: false);
             if (newCourseIds.isNotEmpty) {
               _notifyNewLessons(newCourseIds);
             }
@@ -259,12 +264,80 @@ class _CoursesPageState extends State<CoursesPage> with WidgetsBindingObserver {
     }
   }
 
-  Future<void> _loadCourses([List<dynamic>? onLessonCourses]) async {
-    setState(() {
-      _isLoading = true;
-    });
+  Future<void> _onRefresh() async {
+    if (!AccountManager.hasActiveSession()) {
+      if (mounted) {
+        setState(() {
+          _courses = [];
+          _isLoading = false;
+        });
+      }
+      return;
+    }
+
+    if (_isRefreshing) return;
+    _isRefreshing = true;
+
+    try {
+      if (PlatformManager().isRainClassroom) {
+        final onLessonCourses = await RCCourseApi.getOnLesson();
+        if (!mounted) return;
+
+        if (onLessonCourses == null) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('刷新失败，请稍后重试')),
+          );
+          return;
+        }
+
+        _lastOnLessonCourses = onLessonCourses;
+        _hasInitialOnLessonData = true;
+
+        if (onLessonCourses.isEmpty) {
+          setState(() {
+            _courses = [];
+            _isLoading = false;
+          });
+          return;
+        }
+
+        final coursesData = await RCCourseApi.getCoursesList(onLessonCourses);
+        if (!mounted) return;
+
+        if (coursesData != null) {
+          setState(() {
+            _courses = coursesData;
+            _isLoading = false;
+          });
+        } else {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('刷新失败，请稍后重试')),
+          );
+        }
+      } else {
+        await _loadCourses(showLoading: false);
+      }
+    } catch (e) {
+      logger.e('Manual refresh error: $e');
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('刷新失败，请稍后重试')),
+        );
+      }
+    } finally {
+      _isRefreshing = false;
+    }
+  }
+
+  Future<void> _loadCourses({List<dynamic>? onLessonCourses, bool showLoading = true}) async {
+    if (showLoading && mounted) {
+      setState(() {
+        _isLoading = true;
+      });
+    }
 
     if (!AccountManager.hasActiveSession()) {
+      if (!mounted) return;
       setState(() {
         _courses = [];
         _isLoading = false;
@@ -273,13 +346,21 @@ class _CoursesPageState extends State<CoursesPage> with WidgetsBindingObserver {
     }
 
     try {
-      late List<Course>? coursesData;
+      List<Course>? coursesData;
       if (PlatformManager().isChaoxing) {
         coursesData = await CXCourseApi.getCoursesList();
       } else if (PlatformManager().isRainClassroom) {
-        coursesData = await RCCourseApi.getCoursesList(onLessonCourses);
+        final effectiveOnLesson = onLessonCourses ?? await RCCourseApi.getOnLesson();
+        if (effectiveOnLesson != null) {
+          _lastOnLessonCourses = effectiveOnLesson;
+          _hasInitialOnLessonData = true;
+          coursesData = effectiveOnLesson.isEmpty
+              ? []
+              : await RCCourseApi.getCoursesList(effectiveOnLesson);
+        }
       }
 
+      if (!mounted) return;
       if (coursesData != null && coursesData.isNotEmpty) {
         setState(() {
           _courses = coursesData!;
@@ -292,6 +373,7 @@ class _CoursesPageState extends State<CoursesPage> with WidgetsBindingObserver {
         });
       }
     } catch (e) {
+      if (!mounted) return;
       setState(() {
         _courses = [];
         _isLoading = false;
@@ -614,17 +696,54 @@ class _CoursesPageState extends State<CoursesPage> with WidgetsBindingObserver {
         ],
       ),
       body: RefreshIndicator(
-        onRefresh: _loadCourses,
+        onRefresh: _onRefresh,
+        notificationPredicate: (notification) =>
+            AccountManager.hasActiveSession() &&
+            defaultScrollNotificationPredicate(notification),
         child: _isLoading
             ? const Center(child: CircularProgressIndicator())
             : _courses.isEmpty
-            ? Center(
-                child: Text(
-                  PlatformManager().isRainClassroom ? '暂无正在上课的课程' : '暂无内容',
-                  style: const TextStyle(fontSize: 18, color: Colors.grey),
-                ),
+            ? LayoutBuilder(
+                builder: (context, constraints) {
+                  return SingleChildScrollView(
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    child: ConstrainedBox(
+                      constraints: BoxConstraints(
+                        minWidth: constraints.maxWidth,
+                        minHeight: constraints.maxHeight,
+                      ),
+                      child: Center(
+                        child: Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Text(
+                              PlatformManager().isRainClassroom
+                                  ? '暂无正在上课的课程'
+                                  : '暂无内容',
+                              style: const TextStyle(
+                                fontSize: 18,
+                                color: Colors.grey,
+                              ),
+                            ),
+                            if (AccountManager.hasActiveSession()) ...[
+                              const SizedBox(height: 8),
+                              const Text(
+                                '下拉刷新',
+                                style: TextStyle(
+                                  fontSize: 14,
+                                  color: Colors.grey,
+                                ),
+                              ),
+                            ],
+                          ],
+                        ),
+                      ),
+                    ),
+                  );
+                },
               )
             : ListView.builder(
+                physics: const AlwaysScrollableScrollPhysics(),
                 itemCount: courses.length,
                 itemBuilder: (context, index) {
                   final course = courses[index];
