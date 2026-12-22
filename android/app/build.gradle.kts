@@ -34,6 +34,12 @@ android {
         isCoreLibraryDesugaringEnabled = true
     }
 
+    packaging {
+        jniLibs {
+            useLegacyPackaging = true
+        }
+    }
+
     defaultConfig {
         applicationId = "com.mingtianbian.coursehelper"
         minSdk = flutter.minSdkVersion
