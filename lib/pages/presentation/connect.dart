@@ -63,7 +63,7 @@ mixin _ConnectMixin on _PresentationPageStateBase {
       await FlutterForegroundTask.restartService();
     } else {
       await FlutterForegroundTask.startService(
-        notificationTitle: '课堂助手',
+        notificationTitle: '雨课堂助手',
         notificationText: '正在保持 WebSocket 连接...',
         callback: _startForegroundCallback,
       );

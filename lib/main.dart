@@ -87,7 +87,7 @@ class MyApp extends StatelessWidget {
 
         return MaterialApp(
           navigatorKey: navigatorKey,
-          title: '课程助手',
+          title: '雨课堂助手',
           locale: const Locale('zh', 'CN'),
           supportedLocales: const [
             Locale('zh', 'CN'),

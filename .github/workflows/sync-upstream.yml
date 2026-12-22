@@ -156,19 +156,19 @@ jobs:
       - name: Install dependencies
         run: flutter pub get
 
-      - name: Build arm64-v8a Release APK (R8 + Dart obfuscated)
-        run: flutter build apk --release --target-platform android-arm64 --obfuscate --split-debug-info=build/app/outputs/symbols
+      - name: Build universal Release APK (R8 + Dart obfuscated)
+        run: flutter build apk --release --obfuscate --split-debug-info=build/app/outputs/symbols
 
       - name: Rename APK
         run: |
           VERSION=$(grep '^version:' pubspec.yaml | sed 's/version: //' | tr -d '[:space:]')
-          cp build/app/outputs/flutter-apk/app-release.apk "build/app/outputs/flutter-apk/CourseHelper_${VERSION}_arm64-v8a.apk"
-          ls -lh "build/app/outputs/flutter-apk/CourseHelper_${VERSION}_arm64-v8a.apk"
+          cp build/app/outputs/flutter-apk/app-release.apk "build/app/outputs/flutter-apk/CourseHelper_${VERSION}_universal.apk"
+          ls -lh "build/app/outputs/flutter-apk/CourseHelper_${VERSION}_universal.apk"
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: CourseHelper-arm64-v8a-apk
-          path: build/app/outputs/flutter-apk/CourseHelper_*_arm64-v8a.apk
+          name: CourseHelper-universal-apk
+          path: build/app/outputs/flutter-apk/CourseHelper_*_universal.apk
           retention-days: 30
           if-no-files-found: error
