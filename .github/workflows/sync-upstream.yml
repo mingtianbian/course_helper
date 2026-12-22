@@ -7,9 +7,17 @@ on:
   workflow_dispatch:
     inputs:
       build_apk:
-        description: '同步后构建 arm64-v8a APK 并上传到 Actions 产物'
+        description: '同步后构建全架构通用 APK 并上传到 Actions 产物'
         type: boolean
         default: true
+      build_ipa:
+        description: '构建无签名 iOS IPA 并上传到 Actions 产物'
+        type: boolean
+        default: true
+      release_tag:
+        description: '可选：若填写已有 Release 标签（如 release-1.2.8），将构建产物直接上传到该 Release'
+        type: string
+        default: ''
 
 permissions:
   contents: write
@@ -87,7 +95,7 @@ jobs:
             git checkout HEAD -- .github/workflows
           fi
 
-          # 强制应用并校验本仓库的定制改动（包名、下拉刷新等）
+          # 强制应用并校验本仓库的定制改动（包名、下拉刷新、R8 等）
           chmod +x scripts/apply_fork_customizations.sh
           bash scripts/apply_fork_customizations.sh
 
@@ -109,7 +117,7 @@ jobs:
           echo "synced=true" >> "$GITHUB_OUTPUT"
 
   build-apk:
-    name: Build arm64-v8a APK
+    name: Build Universal APK
     needs: sync
     if: needs.sync.outputs.synced == 'true' || (github.event_name == 'workflow_dispatch' && inputs.build_apk == true)
     runs-on: ubuntu-latest
@@ -172,3 +180,69 @@ jobs:
           path: build/app/outputs/flutter-apk/CourseHelper_*_universal.apk
           retention-days: 30
           if-no-files-found: error
+
+      - name: Upload APK to Release (if release_tag specified)
+        if: github.event_name == 'workflow_dispatch' && inputs.release_tag != ''
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_TAG: ${{ inputs.release_tag }}
+        run: |
+          gh release upload "$RELEASE_TAG" build/app/outputs/flutter-apk/CourseHelper_*_universal.apk --clobber
+
+  build-ipa:
+    name: Build Unsigned iOS IPA
+    needs: sync
+    if: needs.sync.outputs.synced == 'true' || (github.event_name == 'workflow_dispatch' && inputs.build_ipa == true)
+    runs-on: macos-latest
+    steps:
+      - name: Checkout updated master
+        uses: actions/checkout@v4
+        with:
+          ref: master
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: "3.41.8"
+          channel: stable
+          cache: true
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Align iOS deployment target
+        working-directory: ios
+        run: |
+          sed -i '' -E "s/IPHONEOS_DEPLOYMENT_TARGET = [0-9.]+;/IPHONEOS_DEPLOYMENT_TARGET = 15.0;/g" \
+            Runner.xcodeproj/project.pbxproj
+
+      - name: Build iOS release (no codesign, Dart obfuscated)
+        run: flutter build ios --release --no-codesign --obfuscate --split-debug-info=build/ios/symbols
+
+      - name: Package unsigned IPA
+        run: |
+          set -euo pipefail
+          VERSION=$(grep '^version:' pubspec.yaml | sed 's/version: //' | tr -d '[:space:]')
+          APP="build/ios/iphoneos/Runner.app"
+          rm -rf Payload && mkdir Payload
+          cp -R "$APP" Payload/
+          zip -qry "CourseHelper_${VERSION}_unsigned.ipa" Payload
+          ls -lh "CourseHelper_${VERSION}_unsigned.ipa"
+          /usr/libexec/PlistBuddy -c "Print :CFBundleDisplayName" "$APP/Info.plist"
+          /usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" "$APP/Info.plist"
+
+      - name: Upload IPA artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: CourseHelper-unsigned-ipa
+          path: CourseHelper_*_unsigned.ipa
+          retention-days: 30
+          if-no-files-found: error
+
+      - name: Upload IPA to Release (if release_tag specified)
+        if: github.event_name == 'workflow_dispatch' && inputs.release_tag != ''
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_TAG: ${{ inputs.release_tag }}
+        run: |
+          gh release upload "$RELEASE_TAG" CourseHelper_*_unsigned.ipa --clobber
