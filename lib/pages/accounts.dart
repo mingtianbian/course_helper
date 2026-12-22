@@ -8,7 +8,6 @@ import '../session/account.dart';
 import '../models/user.dart';
 import '../platform.dart';
 import '../utils/logger.dart';
-import '../push/easemob.dart';
 import '../push/update.dart';
 import 'widget/avatar.dart';
 import 'login.dart';
@@ -25,7 +24,6 @@ class _AccountsPageState extends State<AccountsPage> with TickerProviderStateMix
   final Set<String> _selectedAccounts = <String>{};
   bool _isMultiSelectMode = false;
   String? _currentAccountId;
-  PlatformType _selectedPlatform = PlatformManager().currentPlatform;
   StreamSubscription? _accountChangeSubscription;
 
   @override
@@ -40,13 +38,6 @@ class _AccountsPageState extends State<AccountsPage> with TickerProviderStateMix
             _loadAccounts();
           }
         });
-
-    // 监听环信连接状态变化
-    EasemobIM().setConnectionCallback((connected) {
-      if (mounted) {
-        setState(() {});
-      }
-    });
   }
 
   @override
@@ -69,7 +60,7 @@ class _AccountsPageState extends State<AccountsPage> with TickerProviderStateMix
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text('有 $invalidCount 个账号已失效，请重新登录'),
-          duration: const Duration(seconds: 3)
+          duration: const Duration(seconds: 3),
         ),
       );
     });
@@ -167,6 +158,11 @@ class _AccountsPageState extends State<AccountsPage> with TickerProviderStateMix
       qrState.dispose();
     });
 
+    if (!mounted) {
+      qrState.dispose();
+      return;
+    }
+
     await showDialog<bool>(
       context: context,
       barrierDismissible: false,
@@ -176,7 +172,7 @@ class _AccountsPageState extends State<AccountsPage> with TickerProviderStateMix
             qrState.onRefresh = () {
               setState(() {});
             };
-            
+
             return PopScope(
               canPop: true,
               onPopInvokedWithResult: (bool didPop, Object? result) {
@@ -207,40 +203,39 @@ class _AccountsPageState extends State<AccountsPage> with TickerProviderStateMix
                       ),
                       child: qrState.qrImageUrl != null
                           ? ClipRRect(
-                        borderRadius: BorderRadius.circular(12),
-                        child: Image.network(
-                          qrState.qrImageUrl!,
-                          fit: BoxFit.contain,
-                        ),
-                      )
+                              borderRadius: BorderRadius.circular(12),
+                              child: Image.network(
+                                qrState.qrImageUrl!,
+                                fit: BoxFit.contain,
+                              ),
+                            )
                           : qrState.isLoading
                           ? const Center(
-                        child: Column(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            CircularProgressIndicator(),
-                            SizedBox(height: 8),
-                            Text('生成中...', style: TextStyle(fontSize: 12)),
-                          ],
-                        ),
-                      )
+                              child: Column(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                children: [
+                                  CircularProgressIndicator(),
+                                  SizedBox(height: 8),
+                                  Text('生成中...', style: TextStyle(fontSize: 12)),
+                                ],
+                              ),
+                            )
                           : const Center(
-                        child: Column(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            Icon(Icons.error_outline, size: 48, color: Colors.grey),
-                            SizedBox(height: 8),
-                            Text('二维码加载失败', style: TextStyle(color: Colors.grey)),
-                          ],
-                        ),
-                      ),
+                              child: Column(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                children: [
+                                  Icon(Icons.error_outline, size: 48, color: Colors.grey),
+                                  SizedBox(height: 8),
+                                  Text('二维码加载失败', style: TextStyle(color: Colors.grey)),
+                                ],
+                              ),
+                            ),
                     ),
                     const SizedBox(height: 20),
-                    Text(
-                      PlatformManager().isChaoxing ?
-                      '使用学习通APP扫码登录' : '使用微信扫码登录',
+                    const Text(
+                      '使用微信扫码登录',
                       textAlign: TextAlign.center,
-                      style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w500),
+                      style: TextStyle(fontSize: 14, fontWeight: FontWeight.w500),
                     ),
                     const SizedBox(height: 8),
                     const Text(
@@ -257,7 +252,7 @@ class _AccountsPageState extends State<AccountsPage> with TickerProviderStateMix
                       qrState.isLoginActive = false;
                       qrState.dispose();
                       Navigator.pop(context);
-                    }
+                    },
                   ),
                 ],
               ),
@@ -298,31 +293,13 @@ class _AccountsPageState extends State<AccountsPage> with TickerProviderStateMix
         mainAxisSize: MainAxisSize.min,
         children: [
           if (!user.status)
-            Tooltip(
+            const Tooltip(
               message: '账号失效',
               child: Icon(
                 Icons.error_outline,
                 color: Colors.red,
-                size: 30
-              )
-            ),
-          if (isCurrentAccount && PlatformManager().isChaoxing)
-            IconButton(
-              icon: Icon(
-                EasemobIM().isLoggedIn ?
-                Icons.notifications : Icons.notifications_off,
-                color: EasemobIM().isLoggedIn ?
-                Theme.of(context).colorScheme.primary : Colors.grey
+                size: 30,
               ),
-              iconSize: 30,
-              tooltip: '消息推送',
-              onPressed: () async {
-                if (EasemobIM().isLoggedIn) {
-                  await EasemobIM().logout();
-                } else {
-                  await EasemobIM().loginCurrentAccount();
-                }
-              },
             ),
           Visibility(
             visible: _isMultiSelectMode,
@@ -373,8 +350,8 @@ class _AccountsPageState extends State<AccountsPage> with TickerProviderStateMix
                   style: TextStyle(color: colorScheme.outline),
                 ),
                 const SizedBox(height: 12),
-                const Text('一个管理学习通、雨课堂课程的应用。'),
-                const Text('支持多账号管理、课程查看、活动签到等功能。'),
+                const Text('一个管理雨课堂课程的应用。'),
+                const Text('支持多账号管理、课程查看、课堂签到与答题等功能。'),
                 const SizedBox(height: 8),
                 Row(
                   children: [
@@ -382,17 +359,17 @@ class _AccountsPageState extends State<AccountsPage> with TickerProviderStateMix
                     GestureDetector(
                       onTap: () async {
                         final Uri url =
-                        Uri.parse('https://github.com/AneryCoft');
+                            Uri.parse('https://github.com/AneryCoft');
                         if (await canLaunchUrl(url)) {
                           await launchUrl(
                             url,
-                            mode: LaunchMode.inAppBrowserView
+                            mode: LaunchMode.inAppBrowserView,
                           );
                         }
                       },
                       child: Text(
                         'AneryCoft',
-                        style: TextStyle(color: colorScheme.primary)
+                        style: TextStyle(color: colorScheme.primary),
                       ),
                     ),
                   ],
@@ -438,7 +415,7 @@ class _AccountsPageState extends State<AccountsPage> with TickerProviderStateMix
                   alignment: Alignment.centerRight,
                   child: TextButton(
                     onPressed: () => Navigator.of(dialogContext).pop(),
-                    child: const Text('关闭')
+                    child: const Text('关闭'),
                   ),
                 ),
               ],
@@ -461,7 +438,7 @@ class _AccountsPageState extends State<AccountsPage> with TickerProviderStateMix
             IconButton(
               icon: const Icon(Icons.done),
               tooltip: '完成',
-              onPressed: _toggleMultiSelect
+              onPressed: _toggleMultiSelect,
             ),
           if (_isMultiSelectMode)
             IconButton(
@@ -469,76 +446,77 @@ class _AccountsPageState extends State<AccountsPage> with TickerProviderStateMix
               onPressed: _deleteSelectedAccounts,
               tooltip: '删除选中账号',
             ),
-          if (_selectedPlatform == PlatformType.rainClassroom)
-            StatefulBuilder(
-              builder: (context, setState) {
-                // 服务器类型与颜色
-                const serverColors = {
-                  RainClassroomServerType.yuketang: Color(0xFF5096F5),
-                  RainClassroomServerType.pro: Color(0xFF7B3BB5),
-                  RainClassroomServerType.changjiang: Color(0xFFC21F30),
-                  RainClassroomServerType.huanghe: Color(0xFFB57232)
-                };
-                
-                final serverColor = serverColors[PlatformManager().currentServer];
-                return PopupMenuButton<RainClassroomServerType>(
-                  icon: Icon(Icons.dns, color: serverColor),
-                  tooltip: '切换服务器',
-                  onSelected: (RainClassroomServerType server) async {
-                    await PlatformManager().setServer(server);
-                  },
-                  itemBuilder: (BuildContext context) => [
-                PopupMenuItem<RainClassroomServerType>(
-                  enabled: true,
-                  child: StatefulBuilder(
-                    builder: (BuildContext context, StateSetter setPopupState) {
-                      return Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          RadioGroup<RainClassroomServerType>(
-                            groupValue: PlatformManager().currentServer,
-                            onChanged: (RainClassroomServerType? value) async {
-                              if (value != null) {
-                                await PlatformManager().setServer(value);
-                                Navigator.pop(context);
-                                // 延迟执行以确保弹窗关闭后再刷新
-                                Future.microtask(() => setState(() {}));
-                              }
-                            },
-                            child: Column(
-                              children: [
-                                RadioListTile<RainClassroomServerType>(
-                                  title: const Text('雨课堂'),
-                                  value: RainClassroomServerType.yuketang,
-                                  dense: true
-                                ),
-                                RadioListTile<RainClassroomServerType>(
-                                  title: const Text('荷塘 · 雨课堂'),
-                                  value: RainClassroomServerType.pro,
-                                  dense: true
-                                ),
-                                RadioListTile<RainClassroomServerType>(
-                                  title: const Text('长江 · 雨课堂'),
-                                  value: RainClassroomServerType.changjiang,
-                                  dense: true
-                                ),
-                                RadioListTile<RainClassroomServerType>(
-                                  title: const Text('黄河 · 雨课堂'),
-                                  value: RainClassroomServerType.huanghe,
-                                  dense: true
-                                ),
-                              ],
+          StatefulBuilder(
+            builder: (context, setState) {
+              // 服务器类型与颜色
+              const serverColors = {
+                RainClassroomServerType.yuketang: Color(0xFF5096F5),
+                RainClassroomServerType.pro: Color(0xFF7B3BB5),
+                RainClassroomServerType.changjiang: Color(0xFFC21F30),
+                RainClassroomServerType.huanghe: Color(0xFFB57232),
+              };
+
+              final serverColor = serverColors[PlatformManager().currentServer];
+              return PopupMenuButton<RainClassroomServerType>(
+                icon: Icon(Icons.dns, color: serverColor),
+                tooltip: '切换服务器',
+                onSelected: (RainClassroomServerType server) async {
+                  await PlatformManager().setServer(server);
+                },
+                itemBuilder: (BuildContext context) => [
+                  PopupMenuItem<RainClassroomServerType>(
+                    enabled: true,
+                    child: StatefulBuilder(
+                      builder: (BuildContext context, StateSetter setPopupState) {
+                        return Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            RadioGroup<RainClassroomServerType>(
+                              groupValue: PlatformManager().currentServer,
+                              onChanged: (RainClassroomServerType? value) async {
+                                if (value != null) {
+                                  await PlatformManager().setServer(value);
+                                  if (context.mounted) {
+                                    Navigator.pop(context);
+                                  }
+                                  // 延迟执行以确保弹窗关闭后再刷新
+                                  Future.microtask(() => setState(() {}));
+                                }
+                              },
+                              child: const Column(
+                                children: [
+                                  RadioListTile<RainClassroomServerType>(
+                                    title: Text('雨课堂'),
+                                    value: RainClassroomServerType.yuketang,
+                                    dense: true,
+                                  ),
+                                  RadioListTile<RainClassroomServerType>(
+                                    title: Text('荷塘 · 雨课堂'),
+                                    value: RainClassroomServerType.pro,
+                                    dense: true,
+                                  ),
+                                  RadioListTile<RainClassroomServerType>(
+                                    title: Text('长江 · 雨课堂'),
+                                    value: RainClassroomServerType.changjiang,
+                                    dense: true,
+                                  ),
+                                  RadioListTile<RainClassroomServerType>(
+                                    title: Text('黄河 · 雨课堂'),
+                                    value: RainClassroomServerType.huanghe,
+                                    dense: true,
+                                  ),
+                                ],
+                              ),
                             ),
-                          ),
-                        ],
-                      );
-                    },
+                          ],
+                        );
+                      },
+                    ),
                   ),
-                ),
-              ],
-                );
-              },
-            ),
+                ],
+              );
+            },
+          ),
           PopupMenuButton<String>(
             icon: const Icon(Icons.more_horiz),
             onSelected: (String result) {
@@ -546,92 +524,51 @@ class _AccountsPageState extends State<AccountsPage> with TickerProviderStateMix
                 _showAboutDialog();
               }
             },
-            itemBuilder: (BuildContext context) => [
-              // 平台切换菜单项
+            itemBuilder: (BuildContext context) => const [
               PopupMenuItem<String>(
-                enabled: true,
-                child: StatefulBuilder(
-                  builder: (BuildContext context, StateSetter setState) {
-                    return Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        RadioGroup<PlatformType>(
-                          groupValue: _selectedPlatform,
-                          onChanged: (PlatformType? value) async {
-                            if (value != null) {
-                              setState(() {
-                                _selectedPlatform = value;
-                              });
-                              Navigator.pop(context);
-                              await PlatformManager().setPlatform(value);
-                            }
-                          },
-                          child: Column(
-                            children: [
-                              RadioListTile<PlatformType>(
-                                title: const Text('学习通'),
-                                value: PlatformType.chaoxing,
-                                dense: true,
-                              ),
-                              RadioListTile<PlatformType>(
-                                title: const Text('雨课堂'),
-                                value: PlatformType.rainClassroom,
-                                dense: true,
-                              ),
-                            ],
-                          ),
-                        ),
-                        const Divider(height: 1),
-                      ],
-                    );
-                  },
-                ),
-              ),
-              // 关于菜单项
-              const PopupMenuItem<String>(
                 value: 'about',
                 child: Row(children: [Text('关于')]),
               ),
             ],
-          )
+          ),
         ],
       ),
       body: _accounts.isEmpty
           ? const Center(
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Text('暂无账号', style: TextStyle(fontSize: 18, color: Colors.grey)),
-            SizedBox(height: 8),
-            Text('点击右下角添加账号', style: TextStyle(color: Colors.grey)),
-          ],
-        ),
-      )
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Text('暂无账号', style: TextStyle(fontSize: 18, color: Colors.grey)),
+                  SizedBox(height: 8),
+                  Text('点击右下角添加账号', style: TextStyle(color: Colors.grey)),
+                ],
+              ),
+            )
           : ReorderableListView.builder(
-        buildDefaultDragHandles: false,
-        itemCount: _accounts.length,
-        onReorder: _onReorder,
-        onReorderStart: _onReorderStart,
-        itemBuilder: (context, index) {
-          final user = _accounts[index];
-          final isSelected = _selectedAccounts.contains(user.uid);
-          final isCurrent = user.uid == _currentAccountId;
-          final card = Card(
-            margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-            color: isCurrent ? Theme.of(context).colorScheme.primaryContainer : null,
-            child: _buildListItemContent(context, user, isSelected, isCurrent),
-          );
-          if (isCurrent) {
-            // 当前账号不可拖拽，仅需唯一 key
-            return KeyedSubtree(key: ValueKey(user.uid), child: card);
-          }
-          return ReorderableDelayedDragStartListener(
-            key: ValueKey(user.uid),
-            index: index,
-            child: card
-          );
-        },
-      ),
+              buildDefaultDragHandles: false,
+              itemCount: _accounts.length,
+              onReorder: _onReorder,
+              onReorderStart: _onReorderStart,
+              itemBuilder: (context, index) {
+                final user = _accounts[index];
+                final isSelected = _selectedAccounts.contains(user.uid);
+                final isCurrent = user.uid == _currentAccountId;
+                final card = Card(
+                  margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                  color: isCurrent ? Theme.of(context).colorScheme.primaryContainer : null,
+                  child: _buildListItemContent(context, user, isSelected, isCurrent),
+                );
+                if (isCurrent) {
+                  // 当前账号不可拖拽，仅需唯一 key
+                  return KeyedSubtree(key: ValueKey(user.uid), child: card);
+                }
+                return ReorderableDelayedDragStartListener(
+                  key: ValueKey(user.uid),
+                  index: index,
+                  child: card,
+                );
+              },
+            ),
       floatingActionButton: SpeedDial(
         icon: Icons.add,
         activeIcon: Icons.close,

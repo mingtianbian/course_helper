@@ -1,21 +1,17 @@
 import 'dart:io';
 import 'package:flutter/material.dart';
 
-import '../../api/api_service.dart';
-import '../../api/image.dart';
-
 /// 预览图片
 ///
-/// 图片来源三选一：[file]、[url]（加入学习通Headers）、[objectId]。
+/// 图片来源二选一：[file]、[url]。
 /// 传入 [heroTag] 时用 Hero 包裹大图，与缩略图配合实现过渡动画。
 void showImageViewer(
   BuildContext context, {
   File? file,
   String? url,
-  String? objectId,
-  String? heroTag
+  String? heroTag,
 }) {
-  if (file == null && url == null && objectId == null) {
+  if (file == null && url == null) {
     return;
   }
 
@@ -23,12 +19,7 @@ void showImageViewer(
   if (file != null) {
     image = Image.file(file, fit: BoxFit.contain);
   } else {
-    final imageUrl = url ?? CXImageApi.getImageUrl(objectId!);
-    image = Image.network(
-      imageUrl,
-      headers: HeadersManager.chaoxingHeaders,
-      fit: BoxFit.contain
-    );
+    image = Image.network(url!, fit: BoxFit.contain);
   }
 
   if (heroTag != null) {
@@ -57,7 +48,6 @@ class ImageThumbnail extends StatelessWidget {
     super.key,
     this.file,
     this.url,
-    this.objectId,
     this.thumbnailUrl,
     this.width = 80,
     this.height = 80,
@@ -71,8 +61,6 @@ class ImageThumbnail extends StatelessWidget {
   final File? file;
 
   final String? url;
-
-  final String? objectId;
 
   /// 可选：缩略图专用 URL。
   final String? thumbnailUrl;
@@ -88,11 +76,8 @@ class ImageThumbnail extends StatelessWidget {
 
   final Widget? overlay;
 
-  String? get _previewUrl =>
-      url ?? (objectId != null ? CXImageApi.getImageUrl(objectId!) : null);
-
   void _preview(BuildContext context) {
-    showImageViewer(context, file: file, url: _previewUrl, heroTag: heroTag);
+    showImageViewer(context, file: file, url: url, heroTag: heroTag);
   }
 
   @override
@@ -123,7 +108,7 @@ class ImageThumbnail extends StatelessWidget {
       return Image.file(file!, width: width, height: height, fit: fit);
     }
 
-    final imageUrl = thumbnailUrl ?? _previewUrl;
+    final imageUrl = thumbnailUrl ?? url;
     if (imageUrl == null) {
       return SizedBox(width: width, height: height);
     }
@@ -133,7 +118,6 @@ class ImageThumbnail extends StatelessWidget {
       width: width,
       height: height,
       fit: fit,
-      headers: HeadersManager.chaoxingHeaders,
       loadingBuilder: (context, child, loadingProgress) {
         if (loadingProgress == null) return child;
         return Container(

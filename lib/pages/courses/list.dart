@@ -1,141 +1,23 @@
 import 'package:flutter/material.dart';
 import 'dart:async';
-import 'package:dio/dio.dart';
 import 'package:collection/collection.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 
-import '../../platform.dart';
 import '../../api/course.dart';
 import '../../api/api_service.dart';
 import '../../session/account.dart';
 import '../../models/course.dart';
-import '../../models/active.dart';
 import '../../utils/logger.dart';
 import '../widget/scan.dart';
 import '../widget/avatar.dart';
-import '../actives/sign_in/sign_in.dart';
-import '../actives/topic_discuss.dart';
-import '../actives/quiz.dart';
-import '../actives/evaluate.dart';
-import '../actives/vote.dart';
-import '../actives/questionnaire.dart';
-import '../actives/pick.dart';
-import 'content.dart';
 import '../presentation/presentation.dart';
-import '../push/groups.dart';
-import '../../push/easemob.dart';
 import '../../push/notification.dart';
-
 
 class CoursesPage extends StatefulWidget {
   const CoursesPage({super.key});
 
   @override
   State<CoursesPage> createState() => _CoursesPageState();
-
-  static void navigateToActive(BuildContext context, Active active, String courseId, String classId, String cpi) {
-    if (!active.status) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('该活动已结束')),
-      );
-      return;
-    }
-
-    switch (active.activeType) {
-      case ActiveType.signIn:
-      case ActiveType.signOut:
-      case ActiveType.scheduledSignIn:
-        Navigator.push(
-          context,
-          MaterialPageRoute(
-            builder: (context) => SignInPage(
-              active: active,
-              courseId: courseId,
-              classId: classId,
-              cpi: cpi
-            ),
-          ),
-        );
-        break;
-      
-      case ActiveType.topicDiscuss:
-        Navigator.push(
-          context,
-          MaterialPageRoute(
-            builder: (context) => TopicDiscussPage(active: active),
-          ),
-        );
-        break;
-      
-      case ActiveType.quiz:
-        Navigator.push(
-          context,
-          MaterialPageRoute(
-            builder: (context) => QuizPage(
-              active: active,
-              courseId: courseId,
-              classId: classId
-            ),
-          ),
-        );
-        break;
-      
-      case ActiveType.evaluation:
-        Navigator.push(
-          context,
-          MaterialPageRoute(
-            builder: (context) => EvaluatePage(
-              active: active,
-              courseId: courseId,
-              classId: classId
-            ),
-          ),
-        );
-        break;
-      
-      case ActiveType.vote:
-        Navigator.push(
-          context,
-          MaterialPageRoute(
-            builder: (context) => VotePage(
-              active: active,
-              courseId: courseId,
-              classId: classId
-            ),
-          ),
-        );
-        break;
-
-      case ActiveType.questionnaire:
-        Navigator.push(
-          context,
-          MaterialPageRoute(
-            builder: (context) => QuestionnairePage(
-              active: active,
-              courseId: courseId,
-              classId: classId
-            ),
-          ),
-        );
-        break;
-
-      case ActiveType.pick:
-        Navigator.push(
-          context,
-          MaterialPageRoute(
-            builder: (context) => PickPage(active: active),
-          ),
-        );
-        break;
-
-      default:
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('该活动类型暂不支持'),
-          ),
-        );
-    }
-  }
 }
 
 final GlobalKey coursesPageKey = GlobalKey();
@@ -145,7 +27,6 @@ class _CoursesPageState extends State<CoursesPage> with WidgetsBindingObserver {
   bool _isLoading = true;
   bool _isRefreshing = false;
   StreamSubscription? _accountChangeSubscription;
-  StreamSubscription? _messageStoreSubscription;
   Timer? _refreshTimer;
   List<dynamic> _lastOnLessonCourses = [];
   bool _hasInitialOnLessonData = false;
@@ -176,16 +57,9 @@ class _CoursesPageState extends State<CoursesPage> with WidgetsBindingObserver {
     _isVisible = true;
     _loadCourses();
 
-    // 消息未读变化时重绘
-    _messageStoreSubscription =
-        ActivityMessageStore().changes.listen((_) {
-          if (mounted) setState(() {});
-        });
-
     // 监听账户变更事件
     _accountChangeSubscription =
         AccountChangeNotifier().accountChanges.listen((_) {
-          ActivityMessageStore().clearAll();
           if (mounted) {
             _lastOnLessonCourses = [];
             _hasInitialOnLessonData = false;
@@ -204,10 +78,6 @@ class _CoursesPageState extends State<CoursesPage> with WidgetsBindingObserver {
   }
 
   void _startPeriodicRefresh() {
-    if (PlatformManager().isChaoxing) {
-      _refreshTimer?.cancel();
-      return;
-    }
     if (!_isVisible) return;
 
     if (_refreshTimer != null && _refreshTimer!.isActive) return;
@@ -219,8 +89,9 @@ class _CoursesPageState extends State<CoursesPage> with WidgetsBindingObserver {
         final onLessonCourses = await RCCourseApi.getOnLesson();
         if (onLessonCourses != null && mounted) {
           if (!const DeepCollectionEquality().equals(_lastOnLessonCourses, onLessonCourses)) {
-            final newCourseIds = _hasInitialOnLessonData ?
-            _diffNewCourseIds(_lastOnLessonCourses, onLessonCourses) : <String>[];
+            final newCourseIds = _hasInitialOnLessonData
+                ? _diffNewCourseIds(_lastOnLessonCourses, onLessonCourses)
+                : <String>[];
             _lastOnLessonCourses = onLessonCourses;
             _hasInitialOnLessonData = true;
             await _loadCourses(onLessonCourses: onLessonCourses, showLoading: false);
@@ -258,7 +129,7 @@ class _CoursesPageState extends State<CoursesPage> with WidgetsBindingObserver {
           channelDescription: '雨课堂课堂开始上课通知',
           importance: Importance.high,
           priority: Priority.high,
-          visibility: NotificationVisibility.public
+          visibility: NotificationVisibility.public,
         ),
       );
     }
@@ -279,43 +150,39 @@ class _CoursesPageState extends State<CoursesPage> with WidgetsBindingObserver {
     _isRefreshing = true;
 
     try {
-      if (PlatformManager().isRainClassroom) {
-        final onLessonCourses = await RCCourseApi.getOnLesson();
-        if (!mounted) return;
+      final onLessonCourses = await RCCourseApi.getOnLesson();
+      if (!mounted) return;
 
-        if (onLessonCourses == null) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('刷新失败，请稍后重试')),
-          );
-          return;
-        }
+      if (onLessonCourses == null) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('刷新失败，请稍后重试')),
+        );
+        return;
+      }
 
-        _lastOnLessonCourses = onLessonCourses;
-        _hasInitialOnLessonData = true;
+      _lastOnLessonCourses = onLessonCourses;
+      _hasInitialOnLessonData = true;
 
-        if (onLessonCourses.isEmpty) {
-          setState(() {
-            _courses = [];
-            _isLoading = false;
-          });
-          return;
-        }
+      if (onLessonCourses.isEmpty) {
+        setState(() {
+          _courses = [];
+          _isLoading = false;
+        });
+        return;
+      }
 
-        final coursesData = await RCCourseApi.getCoursesList(onLessonCourses);
-        if (!mounted) return;
+      final coursesData = await RCCourseApi.getCoursesList(onLessonCourses);
+      if (!mounted) return;
 
-        if (coursesData != null) {
-          setState(() {
-            _courses = coursesData;
-            _isLoading = false;
-          });
-        } else {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('刷新失败，请稍后重试')),
-          );
-        }
+      if (coursesData != null) {
+        setState(() {
+          _courses = coursesData;
+          _isLoading = false;
+        });
       } else {
-        await _loadCourses(showLoading: false);
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('刷新失败，请稍后重试')),
+        );
       }
     } catch (e) {
       logger.e('Manual refresh error: $e');
@@ -347,17 +214,13 @@ class _CoursesPageState extends State<CoursesPage> with WidgetsBindingObserver {
 
     try {
       List<Course>? coursesData;
-      if (PlatformManager().isChaoxing) {
-        coursesData = await CXCourseApi.getCoursesList();
-      } else if (PlatformManager().isRainClassroom) {
-        final effectiveOnLesson = onLessonCourses ?? await RCCourseApi.getOnLesson();
-        if (effectiveOnLesson != null) {
-          _lastOnLessonCourses = effectiveOnLesson;
-          _hasInitialOnLessonData = true;
-          coursesData = effectiveOnLesson.isEmpty
-              ? []
-              : await RCCourseApi.getCoursesList(effectiveOnLesson);
-        }
+      final effectiveOnLesson = onLessonCourses ?? await RCCourseApi.getOnLesson();
+      if (effectiveOnLesson != null) {
+        _lastOnLessonCourses = effectiveOnLesson;
+        _hasInitialOnLessonData = true;
+        coursesData = effectiveOnLesson.isEmpty
+            ? []
+            : await RCCourseApi.getCoursesList(effectiveOnLesson);
       }
 
       if (!mounted) return;
@@ -403,124 +266,17 @@ class _CoursesPageState extends State<CoursesPage> with WidgetsBindingObserver {
       });
       return;
     }
-  
+
     if (result.startsWith('http')) {
       try {
         final uri = Uri.parse(result);
         final baseUrl = uri.origin + uri.path;
-        final params = uri.queryParameters;
-  
-        // 判断是否为签到 URL
-        if (baseUrl == 'https://mobilelearn.chaoxing.com/widget/sign/e') {
-          if (!PlatformManager().isChaoxing) {
-            await PlatformManager().setPlatform(PlatformType.chaoxing);
-            if (!mounted) return;
-            ScaffoldMessenger.of(context).showSnackBar(
-              const SnackBar(content: Text('自动切换平台为学习通')),
-            );
-          }
-          if (!AccountManager.hasActiveSession()) {
-            if (!mounted) return;
-            showDialog(
-              context: context,
-              builder: (BuildContext context) {
-                return AlertDialog(
-                  title: const Text('提示'),
-                  content: const Text('没有可用账号'),
-                  actions: [
-                    TextButton(
-                      onPressed: () => Navigator.pop(context),
-                      child: const Text('确定'),
-                    ),
-                  ],
-                );
-              },
-            );
-            return;
-          }
-  
-          final activeId = params['id'];
-          if (activeId != null) {
-            final response = await ApiService.sendRequest(result, responseType: ResponseType.plain, allowRedirects: false);
-            if (response == null) {
-              if (!mounted) return;
-              ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(content: Text('请求失败')),
-              );
-              return;
-            }
-            final locationUrl = response.headers['location']?.first;
 
-            final uri = Uri.parse(locationUrl!);
-            final params = uri.queryParameters;
-
-            final classId = params['classId'] ?? '';
-            final decodedRcode = Uri.decodeComponent(params['rcode']!);
-            RegExp encRegex = RegExp(r'enc=([^&\s]+)');
-            Match? match = encRegex.firstMatch(decodedRcode);
-
-            if (match != null) {
-              final enc = match.group(1);
-
-              Navigator.push(
-                context,
-                MaterialPageRoute(
-                  builder: (context) => SignInPage(
-                    active: Active(
-                        type: 2,
-                        id: activeId,
-                        name: '二维码签到',
-                        description: '',
-                        startTime: 0,
-                        url: locationUrl,
-                        attendNum: 0,
-                        status: true,
-                        signType: SignType.qrCode
-                    ),
-                    courseId: '',
-                    classId: classId,
-                    cpi: '',
-                    enc: enc
-                  ),
-                ),
-              );
-            } else {
-              if (!mounted) return;
-              ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(content: Text('未找到 enc 参数')),
-              );
-            }
-          }
-        } else if (baseUrl.contains('.yuketang.cn/api/v3/lesson/check-in/dynamic-qr-code')){
-          if (!PlatformManager().isRainClassroom) {
-            await PlatformManager().setPlatform(PlatformType.rainClassroom);
-            if (!mounted) return;
-            ScaffoldMessenger.of(context).showSnackBar(
-              const SnackBar(content: Text('自动切换平台为雨课堂')),
-            );
-          }
-          if (!AccountManager.hasActiveSession()) {
-            if (!mounted) return;
-            showDialog(
-              context: context,
-              builder: (BuildContext context) {
-                return AlertDialog(
-                  content: const Text('没有可用账号'),
-                  actions: [
-                    TextButton(
-                      onPressed: () => Navigator.pop(context),
-                      child: const Text('确定'),
-                    ),
-                  ],
-                );
-              },
-            );
-            return;
-          }
-  
-          await _multiScan(context, result);
-        } else if (baseUrl.contains("weixin.qq.com/q/")){
+        if (baseUrl.contains('.yuketang.cn/api/v3/lesson/check-in/dynamic-qr-code')) {
+          await _multiScan(result);
+        } else if (baseUrl.contains("weixin.qq.com/q/")) {
           WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (!mounted) return;
             showDialog(
               context: context,
               builder: (BuildContext context) {
@@ -537,9 +293,9 @@ class _CoursesPageState extends State<CoursesPage> with WidgetsBindingObserver {
               },
             );
           });
-        }
-        else {
+        } else {
           WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (!mounted) return;
             showDialog(
               context: context,
               builder: (BuildContext context) {
@@ -572,23 +328,23 @@ class _CoursesPageState extends State<CoursesPage> with WidgetsBindingObserver {
   }
 
   /// 为所有用户扫描
-  Future<void> _multiScan(BuildContext context, String qrCodeUrl) async {
+  Future<void> _multiScan(String qrCodeUrl) async {
     final allAccounts = AccountManager.allAccounts;
     if (allAccounts.isEmpty) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('没有可用的账号进行签到'))
+        const SnackBar(content: Text('没有可用的账号进行签到')),
       );
       return;
     }
-  
+
     setState(() {
       _isLoading = true;
     });
-  
+
     int successCount = 0;
     final List<String> failedAccounts = [];
-  
+
     final results = await ApiService.sendForEachUser(
       allAccounts,
       (user) async {
@@ -600,7 +356,7 @@ class _CoursesPageState extends State<CoursesPage> with WidgetsBindingObserver {
     for (int i = 0; i < results.length; i++) {
       final status = results[i];
       final user = allAccounts[i];
-      
+
       if (status == 0) {
         successCount++;
       } else if (status == 51203) {
@@ -609,18 +365,17 @@ class _CoursesPageState extends State<CoursesPage> with WidgetsBindingObserver {
         failedAccounts.add('${user.name} (错误码：$status)');
       }
     }
-    
-  
+
     if (!mounted) return;
     setState(() {
       _isLoading = false;
     });
-  
-    _showMultiScanResult(context, successCount, allAccounts.length, failedAccounts);
+
+    _showMultiScanResult(successCount, allAccounts.length, failedAccounts);
   }
 
   /// 显示所有签到结果
-  void _showMultiScanResult(BuildContext context, int successCount, int totalCount, List<String> failedAccounts) {
+  void _showMultiScanResult(int successCount, int totalCount, List<String> failedAccounts) {
     String message = '签到完成！\n成功: $successCount/$totalCount';
     if (failedAccounts.isNotEmpty) {
       message += '\n\n失败账号:\n${failedAccounts.join('\n')}';
@@ -648,38 +403,14 @@ class _CoursesPageState extends State<CoursesPage> with WidgetsBindingObserver {
     );
   }
 
-  List<Course> _sortedCourses() {
-    final unread = _courses
-        .where((c) => ActivityMessageStore().countOf(c.courseId, c.classId) > 0)
-        .toList();
-    final rest = _courses
-        .where((c) => ActivityMessageStore().countOf(c.courseId, c.classId) == 0)
-        .toList();
-    return [...unread, ...rest];
-  }
-
   @override
   Widget build(BuildContext context) {
-    final courses = _sortedCourses();
     return Scaffold(
       appBar: AppBar(
         title: const Text('课程'),
         backgroundColor: Theme.of(context).colorScheme.primary,
         foregroundColor: Colors.white,
         actions: [
-          if (PlatformManager().isChaoxing)
-            IconButton(
-              icon: const Icon(Icons.group),
-              tooltip: '群聊',
-              onPressed: () {
-                Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                    builder: (context) => const GroupsPage(),
-                  ),
-                );
-              },
-            ),
           IconButton(
             icon: const Icon(Icons.qr_code_scanner),
             onPressed: () {
@@ -716,11 +447,9 @@ class _CoursesPageState extends State<CoursesPage> with WidgetsBindingObserver {
                         child: Column(
                           mainAxisAlignment: MainAxisAlignment.center,
                           children: [
-                            Text(
-                              PlatformManager().isRainClassroom
-                                  ? '暂无正在上课的课程'
-                                  : '暂无内容',
-                              style: const TextStyle(
+                            const Text(
+                              '暂无正在上课的课程',
+                              style: TextStyle(
                                 fontSize: 18,
                                 color: Colors.grey,
                               ),
@@ -744,10 +473,9 @@ class _CoursesPageState extends State<CoursesPage> with WidgetsBindingObserver {
               )
             : ListView.builder(
                 physics: const AlwaysScrollableScrollPhysics(),
-                itemCount: courses.length,
+                itemCount: _courses.length,
                 itemBuilder: (context, index) {
-                  final course = courses[index];
-                  final count = ActivityMessageStore().countOf(course.courseId, course.classId);
+                  final course = _courses[index];
 
                   Widget avatar;
                   if (course.image.isNotEmpty) {
@@ -775,25 +503,16 @@ class _CoursesPageState extends State<CoursesPage> with WidgetsBindingObserver {
                     );
                   }
 
-                  final card = Card(
+                  return Card(
                     margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
                     child: InkWell(
                       onTap: () {
-                        ActivityMessageStore().clear(course.courseId, course.classId);
                         Navigator.push(
                           context,
-                          PlatformManager().isChaoxing ?
                           MaterialPageRoute(
-                            builder: (context) => CourseContentPage(
-                              courseId: course.courseId,
-                              courseName: course.name,
-                              classId: course.classId,
-                              cpi: course.cpi!
-                            ),
-                          ) : MaterialPageRoute(
                             builder: (context) => PresentationPage(
                               lessonId: course.lessonId!,
-                              title: course.name
+                              title: course.name,
                             ),
                           ),
                         );
@@ -808,13 +527,7 @@ class _CoursesPageState extends State<CoursesPage> with WidgetsBindingObserver {
                                 Row(
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
-                                    if (count > 0)
-                                      Badge(
-                                        label: Text('$count'),
-                                        child: avatar
-                                      )
-                                    else
-                                      avatar,
+                                    avatar,
                                     const SizedBox(width: 12),
                                     Expanded(
                                       child: Column(
@@ -842,27 +555,10 @@ class _CoursesPageState extends State<CoursesPage> with WidgetsBindingObserver {
                                     ),
                                   ],
                                 ),
-          
                                 const SizedBox(height: 5),
                                 if (course.note != null)
                                   Text(
                                     course.note!,
-                                    style: const TextStyle(
-                                      fontSize: 12,
-                                      color: Colors.grey,
-                                    ),
-                                  ),
-                                if (course.schools != null)
-                                  Text(
-                                    course.schools!,
-                                    style: const TextStyle(
-                                      fontSize: 12,
-                                      color: Colors.grey,
-                                    ),
-                                  ),
-                                if (course.beginDate != null && course.endDate != null)
-                                  Text(
-                                    '开课时间：${course.beginDate} 至 ${course.endDate}',
                                     style: const TextStyle(
                                       fontSize: 12,
                                       color: Colors.grey,
@@ -887,7 +583,6 @@ class _CoursesPageState extends State<CoursesPage> with WidgetsBindingObserver {
                       ),
                     ),
                   );
-                  return card;
                 },
               ),
       ),
@@ -898,7 +593,6 @@ class _CoursesPageState extends State<CoursesPage> with WidgetsBindingObserver {
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _accountChangeSubscription?.cancel();
-    _messageStoreSubscription?.cancel();
     _refreshTimer?.cancel();
     super.dispose();
   }

@@ -1,9 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import '../models/user.dart';
-import '../platform.dart';
 import 'cookie.dart';
-import '../push/easemob.dart';
 import '../utils/storage.dart';
 
 class AccountChangeNotifier {
@@ -20,18 +18,10 @@ class AccountChangeNotifier {
   }
 }
 
-/// 统一的账户管理器
+/// 雨课堂账户管理器
 class AccountManager {
-  static const _chaoxingSessionKey = 'chaoxing_current_session';
-  static const _rainClassroomSessionKey = 'rainclassroom_current_session';
-  static const _chaoxingAccountsKey = 'chaoxing_accounts';
-  static const _rainClassroomAccountsKey = 'rainclassroom_accounts';
-
-  static String get _sessionKey => PlatformManager().isChaoxing ?
-    _chaoxingSessionKey : _rainClassroomSessionKey;
-
-  static String get _accountsKey => PlatformManager().isChaoxing ?
-    _chaoxingAccountsKey : _rainClassroomAccountsKey;
+  static const _sessionKey = 'rainclassroom_current_session';
+  static const _accountsKey = 'rainclassroom_accounts';
 
   static List<User> _accounts = [];
   static String? _currentSessionId;
@@ -44,14 +34,13 @@ class AccountManager {
 
   static User? get currentUser => _currentSessionId != null ? getAccountById(_currentSessionId!) : null;
 
-
   /// 初始化账户管理器
   static Future<void> initialize() async {
     _accounts = await _getAllAccountsFromStorage();
     _currentSessionId = await getCurrentSession();
   }
 
-  /// 从存储中获取所有账户（异步，从当前平台读取）
+  /// 从存储中获取所有账户
   static Future<List<User>> _getAllAccountsFromStorage() async {
     final accountsJson = StorageManager.prefs.getString(_accountsKey);
     if (accountsJson != null) {
@@ -61,12 +50,12 @@ class AccountManager {
     return [];
   }
 
-  /// 保存账户列表到存储（保存到当前平台）
+  /// 保存账户列表到存储
   static Future<void> _saveAccounts() async {
     final accountsJson = json.encode(_accounts.map((u) => u.toJson()).toList());
     await StorageManager.prefs.setString(_accountsKey, accountsJson);
   }
-  
+
   /// 获取当前会话的用户 ID
   static Future<String?> getCurrentSession() async {
     _currentSessionId = StorageManager.prefs.getString(_sessionKey);
@@ -84,20 +73,8 @@ class AccountManager {
       _accounts.insert(0, user);
       _saveAccounts();
       // 当前账号始终在列表开头
-
-      if (getAccountById(userId)!.imAccount != null) {
-        if (EasemobIM().isLoggedIn) {
-          EasemobIM().logout().then((_) {
-            EasemobIM().loginCurrentAccount();
-          });
-        }
-      }
     } else {
       StorageManager.prefs.remove(_sessionKey);
-
-      if (PlatformManager().isChaoxing) {
-        EasemobIM().logout();
-      }
     }
     AccountChangeNotifier().notifyAccountChanged();
   }
@@ -138,9 +115,6 @@ class AccountManager {
       // 如果没有当前会话，自动设置为当前账户
       if (!hasActiveSession()) {
         await setCurrentSession(user.uid);
-        if (user.imAccount != null) {
-          EasemobIM().login(user.imAccount!['userName']!, user.imAccount!['password']!);
-        }
       }
     }
     _saveAccounts();
@@ -168,13 +142,5 @@ class AccountManager {
     final user = _accounts.removeAt(fromIndex);
     _accounts.insert(toIndex, user);
     await _saveAccounts();
-  }
-
-  /// 切换到对应平台的账号
-  static Future<void> switchToPlatformAccounts() async {
-    _accounts = await _getAllAccountsFromStorage();
-    await CookieManager.loadAllCookies();
-    final currentSession = await getCurrentSession();
-    await setCurrentSession(currentSession);
   }
 }

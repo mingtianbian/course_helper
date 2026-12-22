@@ -136,18 +136,6 @@ jobs:
           channel: stable
           cache: true
 
-      - name: Install Android SDK Platform 37 compatibility alias
-        run: |
-          SDK_ROOT="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/usr/local/lib/android/sdk}}"
-          yes | "$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.0" >/dev/null 2>&1 || true
-          if [ -d "$SDK_ROOT/platforms/android-37.0" ] && [ ! -d "$SDK_ROOT/platforms/android-37" ]; then
-            mkdir -p "$SDK_ROOT/platforms/android-37"
-            cp -rs "$SDK_ROOT/platforms/android-37.0/"* "$SDK_ROOT/platforms/android-37/"
-            rm -f "$SDK_ROOT/platforms/android-37/source.properties" "$SDK_ROOT/platforms/android-37/package.xml"
-            sed 's/37\.0/37/g' "$SDK_ROOT/platforms/android-37.0/source.properties" > "$SDK_ROOT/platforms/android-37/source.properties"
-            sed 's/37\.0/37/g' "$SDK_ROOT/platforms/android-37.0/package.xml" > "$SDK_ROOT/platforms/android-37/package.xml"
-          fi
-
       - name: Setup optional Android release signing
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
@@ -168,8 +156,8 @@ jobs:
       - name: Install dependencies
         run: flutter pub get
 
-      - name: Build arm64-v8a Release APK
-        run: flutter build apk --release --target-platform android-arm64
+      - name: Build arm64-v8a Release APK (R8 + Dart obfuscated)
+        run: flutter build apk --release --target-platform android-arm64 --obfuscate --split-debug-info=build/app/outputs/symbols
 
       - name: Rename APK
         run: |

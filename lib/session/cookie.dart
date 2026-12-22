@@ -30,12 +30,10 @@ class CookieInterceptor extends Interceptor {
           final cookieStr = cookies.map((c) => '${c.name}=${c.value}').join('; ');
           options.headers['Cookie'] = cookieStr;
 
-          if (PlatformManager().isRainClassroom) {
-            final cookieMap = Map.fromEntries(cookies.map((c) => MapEntry(c.name, c.value)));
-            options.headers['x-csrftoken'] = cookieMap['csrftoken'];
-            options.headers['x-uid'] = userId;
-            options.headers['sessionid'] = cookieMap['sessionid'];
-          }
+          final cookieMap = Map.fromEntries(cookies.map((c) => MapEntry(c.name, c.value)));
+          options.headers['x-csrftoken'] = cookieMap['csrftoken'];
+          options.headers['x-uid'] = userId;
+          options.headers['sessionid'] = cookieMap['sessionid'];
         }
       }
     }
@@ -78,14 +76,13 @@ class CookieInterceptor extends Interceptor {
 
 class CookieManager {
   static Uri get domainUri {
-    return PlatformManager().isChaoxing ?
-    Uri.parse('https://.chaoxing.com') : Uri.parse(ApiService.serverBaseUrlMap[PlatformManager().currentServer]!);
+    return Uri.parse(ApiService.serverBaseUrlMap[PlatformManager().currentServer]!);
   }
   static final Map<String, CookieJar> _userCookieJars = {};
   static final CookieJar _tempCookieJar = CookieJar(); // 临时保存登录的 Cookie
   static CookieJar get tempCookieJar => _tempCookieJar;
 
-  static int _refreshCounts = 0; // 只为每个平台刷新一次
+  static int _refreshCounts = 0;
 
   static Future<void> initialize() async {
     await loadAllCookies();
@@ -110,7 +107,7 @@ class CookieManager {
       }),
     );
 
-    if (_refreshCounts < 2) {
+    if (_refreshCounts < 1) {
       await _refreshAccounts();
     }
   }
@@ -122,18 +119,10 @@ class CookieManager {
 
     if (accounts.isEmpty) return;
 
-    late List<User?> results;
-    if (PlatformManager().isChaoxing) {
-      results = await ApiService.sendForEachUser<User?>(
-        accounts,
-        (user) => CXLoginApi(user).getUserInfo(),
-      );
-    } else {
-      results = await ApiService.sendForEachUser<User?>(
-        accounts,
-        (user) => RCLoginApi(user).getUserInfo(),
-      );
-    }
+    final results = await ApiService.sendForEachUser<User?>(
+      accounts,
+      (user) => RCLoginApi(user).getUserInfo(),
+    );
 
     // 处理结果
     int successCount = 0;

@@ -1,54 +1,25 @@
-# 百度地图SDK保护规则
--keep class com.baidu.** {*;}
--dontwarn com.baidu.**
+# Flutter 引擎与插件保护规则
+-keep class io.flutter.app.** { *; }
+-keep class io.flutter.plugin.** { *; }
+-keep class io.flutter.util.** { *; }
+-keep class io.flutter.view.** { *; }
+-keep class io.flutter.** { *; }
+-keep class io.flutter.plugins.** { *; }
+-dontwarn io.flutter.embedding.**
 
-# 核心组件
--keep class com.baidu.mapapi.** {*;}
--keep class com.baidu.platform.** {*;}
--keep class com.baidu.location.** {*;}
--keep class com.baidu.geofence.** {*;}
--keep class com.baidu.bmfmap.** {*;}
-
-# 搜索相关组件（关键）
--keep class com.baidu.mapapi.search.** {*;}
--keep class com.baidu.mapapi.search.utils.** {*;}
--keep class com.baidu.mapapi.search.handlers.** {*;}
-
-# Gson相关保护（必须添加）
--keep class com.google.gson.** {*;}
--keep class com.google.gson.reflect.** {*;}
+# 保留泛型签名与注解（R8 Full Mode 下 Gson / 反射 / WebView JS 回调所需）
 -keepattributes Signature
 -keepattributes *Annotation*
-
-# 保持所有构造函数和方法不被混淆
 -keepclassmembers class * {
-    public void set*(***);
-    public *** get*();
-    public *** is*();
+    @android.webkit.JavascriptInterface <methods>;
 }
 
-# Flutter插件保护
--keep class io.flutter.plugin.** {*;}
-
-# 小米推送
--keep class com.xiaomi.** { *; }
--dontwarn com.xiaomi.push.**
-
-# VIVO推送
--keep class com.vivo.** { *; }
--dontwarn com.vivo.push.**
-
-# OPPO推送
--keep class com.heytap.** { *; }
--dontwarn com.heytap.**
-
-# 魅族推送
--dontwarn com.meizu.cloud.pushsdk.**
--keep class com.meizu.cloud.** {*;}
-
-# 环信推送
--keep class com.hyphenate.** {*;}
--dontwarn  com.hyphenate.**
-
-# 特定类忽略
+# Gson（flutter_local_notifications / 插件序列化依赖）
+-keep class com.google.gson.** { *; }
+-keep class com.google.gson.reflect.** { *; }
 -dontwarn com.google.gson.**
+
+# 腾讯验证码插件（WebView / JS 桥接回调）
+-keep class **.*TencentCaptcha* { *; }
+-keep class com.tencent.** { *; }
+-dontwarn com.tencent.**
